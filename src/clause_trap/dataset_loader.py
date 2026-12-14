@@ -89,10 +89,10 @@ def download_or_load_unfair_tos(force_download: bool = False) -> dict[str, pd.Da
         return splits
     except Exception as exc:
         logger.warning(
-            "Direct Hugging Face download unavailable (%s); building offline fallback splits.",
+            "Direct Hugging Face download unavailable (%s); refusing synthetic fallback.",
             exc,
         )
-        return _build_offline_fallback_splits(paths)
+        raise RuntimeError("LexGLUE download failed; refusing synthetic benchmark fallback") from exc
 
 
 def _build_offline_fallback_splits(paths: dict[str, Path]) -> dict[str, pd.DataFrame]:

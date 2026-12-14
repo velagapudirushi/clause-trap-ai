@@ -1,26 +1,48 @@
-"""Unit tests for live ContractTrapAuditor red-flag detection and inline HTML highlighting."""
-
+import numpy as np
 from clause_trap.auditor import ContractTrapAuditor
-from clause_trap.config import LORA_CHECKPOINT_PATH, load_taxonomy_config
+from clause_trap.model import fuse_probabilities
 
 
-def test_auditor_flags_predatory_contract_and_passes_fair_contract() -> None:
-    assert LORA_CHECKPOINT_PATH.exists(), "Run train_and_generate_assets.py before running auditor tests."
-    auditor = ContractTrapAuditor(LORA_CHECKPOINT_PATH)
-    cfg = load_taxonomy_config()
+def make_auditor():
+    auditor = ContractTrapAuditor.__new__(ContractTrapAuditor)
+    auditor.thresholds = np.full(8, .5)
+    auditor.cfg = {"trap_categories": {i: {"code": str(i), "name": f"Category {i}",
+        "severity": 8, "badge_color": "#f00", "plain_english": "Review this clause",
+        "pushback_question": "Could we change this?"} for i in range(8)}}
+    return auditor
 
-    predatory_txt = cfg["sample_contracts"]["Ride-Share & Delivery App Terms (Real Unfair ToS Excerpt)"]
-    res_bad = auditor.audit_contract(predatory_txt)
-    assert res_bad.safety_grade in ("D", "F")
-    assert res_bad.flagged_clause_count >= 4
-    assert res_bad.verified_quote_rate_pct == 100.0
-    assert all(f.quote_verified_in_source for f in res_bad.flags)
 
-    html_out = auditor.render_highlighted_document_html(predatory_txt, res_bad)
-    assert "<mark" in html_out
-    assert "🚩" in html_out
+def test_auditor_multilabel_and_no_grade():
+    auditor = make_auditor()
+    auditor.predict_clause_probabilities = lambda texts: np.array([[.9, .8, 0, 0, 0, 0, 0, 0], [0]*8])
+    text = "We may terminate accounts. Users retain rights."
+    result = auditor.audit_contract(text)
+    assert result.total_clauses_scanned == 2
+    assert result.flagged_clause_count == 1
+    assert result.total_trap_hits == 2
+    assert result.verified_quote_rate_pct == 100
+    assert "safety_grade" not in result.model_dump()
+    assert "risk_score_0_to_100" not in result.model_dump()
+    assert auditor.render_highlighted_document_html(text, result).count("<mark") == 1
 
-    fair_txt = cfg["sample_contracts"]["Clean & Fair Consumer-Friendly Service Agreement (Grade A Demo)"]
-    res_good = auditor.audit_contract(fair_txt)
-    assert res_good.safety_grade in ("A", "B")
-    assert res_good.risk_score_0_to_100 < res_bad.risk_score_0_to_100
+
+def test_live_ensemble_calls_semantic_branch(monkeypatch):
+    auditor = make_auditor()
+    auditor.model = object()
+    auditor.tokenizer = object()
+    auditor.max_length = 256
+    auditor.weight = .35
+    class Vec:
+        def transform(self, texts): return texts
+    class Clf:
+        def predict_proba(self, texts): return np.full((len(texts), 8), .2)
+    auditor.vec, auditor.clf = Vec(), Clf()
+    monkeypatch.setattr("clause_trap.auditor.predict_probabilities", lambda *args: np.full((1, 8), .8))
+    assert np.allclose(auditor.predict_clause_probabilities(["example"]), .35*.8 + .65*.2)
+
+
+def test_html_escapes_user_text():
+    auditor = make_auditor()
+    auditor.predict_clause_probabilities = lambda texts: np.zeros((len(texts),8))
+    text = "<script>alert(1)</script>"
+    assert "<script>" not in auditor.render_highlighted_document_html(text, auditor.audit_contract(text))

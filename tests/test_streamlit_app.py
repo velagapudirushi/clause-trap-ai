@@ -1,23 +1,27 @@
-"""Headless Streamlit AppTest verifying the single-screen Red-Flag Highlighter UI."""
-
+"""Mocked UI smoke test: no downloads or training in tests."""
 from pathlib import Path
-from streamlit.testing.v1 import AppTest
-
-REPO_ROOT = Path(__file__).resolve().parents[1]
-APP_PATH = REPO_ROOT / "app" / "streamlit_app.py"
+import numpy as np
+from clause_trap.auditor import ContractTrapAuditor
 
 
-def test_single_screen_streamlit_app_renders_and_highlights_traps() -> None:
-    at = AppTest.from_file(str(APP_PATH), default_timeout=90)
+def test_ui_no_contract_grade(monkeypatch):
+    import pytest
+    pytest.importorskip("streamlit")
+    from streamlit.testing.v1 import AppTest
+    from clause_trap.schemas import ContractAuditResult
+    class Demo:
+        mode = "test"
+        model = None
+        metrics = None
+        def audit_contract(self, text):
+            return ContractAuditResult(total_clauses_scanned=1, flagged_clause_count=0,
+                total_trap_hits=0, candidate_flag_count=0, verified_quote_rate_pct=100, flags=[])
+        def render_highlighted_document_html(self, text, audit): return "<div>Sample</div>"
+    monkeypatch.setattr("clause_trap.auditor.ContractTrapAuditor", lambda: Demo())
+    at = AppTest.from_file(str(Path(__file__).resolve().parents[1]/"app"/"streamlit_app.py"))
     at.run()
-
-    assert len(at.exception) == 0, f"Unexpected Streamlit exception: {at.exception}"
-    assert len(at.metric) == 4
-    # Default preset is a predatory Ride-Share ToS (Grade F -> renders 1 st.error verdict banner)
-    assert len(at.error) == 1
-    assert "Grade F" in at.metric[0].value or "Grade D" in at.metric[0].value
-
-    # Trigger primary scan button
+    at.text_area[0].set_value("Sample contract text.")
     at.button[0].click().run()
-    assert len(at.exception) == 0
-    assert "Grade" in at.metric[0].value
+    assert not at.exception
+    assert len(at.metric) == 4
+    assert all("grade" not in m.label.lower() for m in at.metric)

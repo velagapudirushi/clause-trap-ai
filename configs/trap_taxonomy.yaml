@@ -1,10 +1,10 @@
 dataset_repo: "coastalcph/lex_glue"
 dataset_subset: "unfair_tos"
-hf_backbone_model: "openai/clip-vit-base-patch32"
+hf_backbone_model: "distilbert-base-uncased"
 lora_rank: 8
 lora_alpha: 16.0
 lora_dropout: 0.05
-max_seq_length: 77
+max_seq_length: 256
 
 # Official LexGLUE (unfair_tos) 8 label indices (0..7)
 trap_categories:
