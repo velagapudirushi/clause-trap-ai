@@ -4,19 +4,27 @@ from __future__ import annotations
 import numpy as np
 
 MODEL_ID = "distilbert-base-uncased"
+MODEL_REVISION = "12040accade4e8a0f71eabdb258fecc2e7e948be"
 NUM_CLASSES = 8
 MAX_LENGTH = 256
 LORA_WEIGHT = 0.35
 
 
+def _load_backbone(model_id):
+    from transformers import AutoModelForSequenceClassification
+
+    return AutoModelForSequenceClassification.from_pretrained(
+        model_id, revision=MODEL_REVISION, num_labels=NUM_CLASSES,
+        problem_type="multi_label_classification", use_safetensors=True,
+    )
+
+
 def build_model():
-    from transformers import AutoModelForSequenceClassification, AutoTokenizer
+    from transformers import AutoTokenizer
     from peft import LoraConfig, TaskType, get_peft_model
 
-    tokenizer = AutoTokenizer.from_pretrained(MODEL_ID)
-    base = AutoModelForSequenceClassification.from_pretrained(
-        MODEL_ID, num_labels=NUM_CLASSES, problem_type="multi_label_classification"
-    )
+    tokenizer = AutoTokenizer.from_pretrained(MODEL_ID, revision=MODEL_REVISION)
+    base = _load_backbone(MODEL_ID)
     config = LoraConfig(
         task_type=TaskType.SEQ_CLS, r=8, lora_alpha=16, lora_dropout=0.05,
         target_modules=["q_lin", "k_lin", "v_lin", "out_lin"],
@@ -26,14 +34,13 @@ def build_model():
 
 
 def load_model(adapter_dir, model_id=MODEL_ID):
-    from transformers import AutoModelForSequenceClassification, AutoTokenizer
+    from transformers import AutoTokenizer
     from peft import PeftModel
 
+    if not (adapter_dir / "adapter_model.safetensors").is_file():
+        raise FileNotFoundError(f"Missing PEFT adapter weights in {adapter_dir}")
     tokenizer = AutoTokenizer.from_pretrained(adapter_dir)
-    base = AutoModelForSequenceClassification.from_pretrained(
-        model_id, num_labels=NUM_CLASSES, problem_type="multi_label_classification"
-    )
-    model = PeftModel.from_pretrained(base, adapter_dir)
+    model = PeftModel.from_pretrained(_load_backbone(model_id), adapter_dir)
     return tokenizer, model.eval()
 
 

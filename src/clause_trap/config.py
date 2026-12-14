@@ -10,10 +10,7 @@ TRAIN_PARQUET_PATH = PROCESSED_DATA_DIR / "unfair_tos_train.parquet"
 VAL_PARQUET_PATH = PROCESSED_DATA_DIR / "unfair_tos_val.parquet"
 TEST_PARQUET_PATH = PROCESSED_DATA_DIR / "unfair_tos_test.parquet"
 ARTIFACTS_DIR = REPO_ROOT / "artifacts"
-LORA_CHECKPOINT_PATH = ARTIFACTS_DIR / "lora_clause_trap_bundle.pt"  # historical
-EVAL_METRICS_PATH = ARTIFACTS_DIR / "eval_metrics.json"  # historical
 PEFT_BUNDLE_PATH = ARTIFACTS_DIR / "peft_bundle"
-ASSETS_DIR = REPO_ROOT / "assets"
 
 
 def load_taxonomy_config(path: Path | None = None) -> dict[str, Any]:

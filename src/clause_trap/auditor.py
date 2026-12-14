@@ -1,4 +1,4 @@
-"""Load the PEFT ensemble for inference; explicitly identify legacy demo mode."""
+"""Run clause-level inference with the deployed PEFT and lexical models."""
 from __future__ import annotations
 
 import html
@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 import numpy as np
-from clause_trap.config import ARTIFACTS_DIR, LORA_CHECKPOINT_PATH, load_taxonomy_config
+from clause_trap.config import PEFT_BUNDLE_PATH, load_taxonomy_config
 from clause_trap.model import NUM_CLASSES, load_model, predict_probabilities, fuse_probabilities
 from clause_trap.schemas import ContractAuditResult, DetectedTrapFlag
 from clause_trap.segmenter import segment_contract_into_clauses
@@ -14,43 +14,31 @@ from clause_trap.quote_verifier import filter_verified_flags
 
 
 class ContractTrapAuditor:
-    def __init__(self, checkpoint_path: Path | None = None):
+    def __init__(self, bundle_path: Path = PEFT_BUNDLE_PATH):
+        import joblib
+
         self.cfg = load_taxonomy_config()
-        path = Path(checkpoint_path or ARTIFACTS_DIR / "peft_bundle")
-        self.metrics = None
-        self.model = None
-        if path.is_dir():
-            import joblib
-            metadata = json.loads((path / "metadata.json").read_text())
-            if metadata.get("version") != 1:
-                raise ValueError("Unsupported PEFT bundle version")
-            lexical = joblib.load(path / "lexical.joblib")  # trusted locally trained artifact only
-            self.vec, self.clf = lexical["vectorizer"], lexical["classifier"]
-            self.tokenizer, self.model = load_model(path / "adapter", metadata["model_id"])
-            self.thresholds = np.asarray(metadata["thresholds"], dtype=np.float32)
-            self.max_length = int(metadata["max_length"])
-            self.weight = float(metadata["fusion_lora_weight"])
-            self.metrics = json.loads((path / "metrics.json").read_text())
-            self.mode = "DistilBERT PEFT + TF-IDF ensemble"
-        else:
-            import torch
-            legacy_path = path if path.is_file() else LORA_CHECKPOINT_PATH
-            if not legacy_path.exists():
-                raise FileNotFoundError("Train the PEFT bundle before running the app")
-            # Historical committed artifact is trusted; never load user-uploaded checkpoints.
-            legacy = torch.load(legacy_path, map_location="cpu", weights_only=False)
-            self.vec, self.clf = legacy["tfidf_vectorizer"], legacy["aligned_ovr_classifier"]
-            self.thresholds = np.full(NUM_CLASSES, 0.5, dtype=np.float32)
-            self.mode = "Legacy lexical demo (uncalibrated thresholds; PEFT not trained)"
-        if self.thresholds.shape != (NUM_CLASSES,) or not np.isfinite(self.thresholds).all() or not ((0 <= self.thresholds) & (self.thresholds <= 1)).all():
+        path = Path(bundle_path)
+        metadata = json.loads((path / "metadata.json").read_text(encoding="utf-8"))
+        if metadata.get("version") != 1:
+            raise ValueError("Unsupported PEFT bundle version")
+        self.thresholds = np.asarray(metadata["thresholds"], dtype=np.float32)
+        if self.thresholds.shape != (NUM_CLASSES,) or not ((0 <= self.thresholds) & (self.thresholds <= 1)).all():
             raise ValueError("Invalid model thresholds")
+        self.max_length = int(metadata["max_length"])
+        self.weight = float(metadata["fusion_lora_weight"])
+        if self.max_length < 1 or not 0 < self.weight < 1:
+            raise ValueError("Invalid ensemble configuration")
+
+        self.metrics = json.loads((path / "metrics.json").read_text(encoding="utf-8"))
+        lexical = joblib.load(path / "lexical.joblib")  # Load only trusted repository artifacts.
+        self.vec, self.clf = lexical["vectorizer"], lexical["classifier"]
+        self.tokenizer, self.model = load_model(path / "adapter", metadata["model_id"])
 
     def predict_clause_probabilities(self, texts):
         if not texts:
             return np.empty((0, NUM_CLASSES), dtype=np.float32)
         lexical = np.asarray(self.clf.predict_proba(self.vec.transform(texts)))
-        if self.model is None:
-            return lexical
         semantic = predict_probabilities(self.model, self.tokenizer, texts, self.max_length)
         return fuse_probabilities(semantic, lexical, self.weight)
 

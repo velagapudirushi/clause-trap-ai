@@ -1,4 +1,4 @@
-"""Validated contract output; no contract-wide safety rating."""
+"""Pydantic output models and Pandera training data validation."""
 from pydantic import BaseModel, Field, model_validator
 
 
@@ -41,11 +41,7 @@ class ContractAuditResult(BaseModel):
 
 
 def validate_clause_df(df):
-    import pandas as pd
-    try:
-        import pandera.pandas as pa
-    except ImportError:
-        import pandera as pa
+    import pandera.pandas as pa
     # Reject missing text before casting; validate optional label columns together.
     df = df.copy()
     if df["text"].isna().any():

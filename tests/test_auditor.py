@@ -1,6 +1,6 @@
 import numpy as np
+import pytest
 from clause_trap.auditor import ContractTrapAuditor
-from clause_trap.model import fuse_probabilities
 
 
 def make_auditor():
@@ -39,6 +39,11 @@ def test_live_ensemble_calls_semantic_branch(monkeypatch):
     auditor.vec, auditor.clf = Vec(), Clf()
     monkeypatch.setattr("clause_trap.auditor.predict_probabilities", lambda *args: np.full((1, 8), .8))
     assert np.allclose(auditor.predict_clause_probabilities(["example"]), .35*.8 + .65*.2)
+
+
+def test_missing_bundle_raises_instead_of_loading_legacy_model(tmp_path):
+    with pytest.raises(FileNotFoundError, match="metadata.json"):
+        ContractTrapAuditor(tmp_path)
 
 
 def test_html_escapes_user_text():

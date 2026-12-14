@@ -2,7 +2,10 @@
 import re
 from clause_trap.schemas import ClauseSegment
 
-_SPLIT = re.compile(r"(?:\r?\n){2,}|(?<=[.!?;])\s+(?=[A-Z0-9\"'(])|\r?\n(?=\s*[-•]\s)")
+_SPLIT = re.compile(
+    r"(?:\r?\n){2,}|(?<=[.!?;])\s+(?=[A-Z0-9\"'(])|\r?\n(?=[ \t]*(?:[-•]|\d+[.)])\s)"
+)
+_NUMBERED_MARKER = re.compile(r"\s*\d+\.")
 
 
 def segment_contract_into_clauses(raw_text, min_chars=1):
@@ -17,6 +20,8 @@ def segment_contract_into_clauses(raw_text, min_chars=1):
                                       start_char=start, end_char=start + len(text)))
     cursor = 0
     for match in _SPLIT.finditer(raw_text):
+        if _NUMBERED_MARKER.fullmatch(raw_text[cursor:match.start()]):
+            continue
         add(cursor, match.start())
         cursor = match.end()
     add(cursor, len(raw_text))

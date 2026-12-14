@@ -11,6 +11,15 @@ def test_segments_keep_exact_offsets_and_short_clauses():
     assert all(doc[s.start_char:s.end_char] == s.text for s in segments)
 
 
+def test_numbered_clauses_keep_their_list_markers():
+    doc = "1. Notice is required\n2. Fees may change. Keep your receipt."
+    segments = segment_contract_into_clauses(doc)
+    assert [s.text for s in segments] == [
+        "1. Notice is required", "2. Fees may change.", "Keep your receipt.",
+    ]
+    assert all(doc[s.start_char:s.end_char] == s.text for s in segments)
+
+
 def test_verification_rejects_wrong_offsets_even_if_quote_exists_elsewhere():
     doc = "Same clause. Same clause."
     assert verify_quote_in_source(doc, "Same clause.", 0, 12)
