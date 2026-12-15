@@ -8,49 +8,22 @@ Consumer contracts can place terms about termination, liability, and disputes fa
 
 ## Streamlit review
 
+[Open ClauseTrap AI on Streamlit](https://clause-trap-ai-mmirvhnrpb8rskmrwdtxca.streamlit.app/). Streamlit may prompt you to sign in.
+
 - Paste a contract, upload a UTF-8 text or Markdown file, or choose a built-in example.
 - See clauses analyzed, unique flagged clauses, detected categories, and verified label-and-quote pairs.
 - Read highlighted source text alongside findings. A single clause can trigger multiple categories, with a separate prediction score and explanation for each.
 - Use the suggested questions as prompts for review. Category severity comes from the project taxonomy and applies to the finding.
 
-The existing [Streamlit Community Cloud URL](https://clause-trap-ai-td9znlf8ys5djnxeaxokp4.streamlit.app/) requires sign-in. The local quickstart below runs the migration directly.
-
 ## Architecture
 
 ### Training
 
-```mermaid
-flowchart LR
-    A["LexGLUE train, validation, test"] --> B["Pandera validation and eight binary labels"]
-    B --> T["Training split"]
-    T --> N["DistilBERT + Hugging Face PEFT LoRA"]
-    N --> S["Trainer pass 1: weighted BCE"]
-    S --> H["Score train clauses and upweight hard examples"]
-    H --> U["Trainer pass 2: weighted BCE"]
-    T --> L["TF-IDF + one-vs-rest logistic regression"]
-    U --> F["Fuse validation and test probabilities"]
-    L --> F
-    B --> V["Validation and test splits"]
-    V --> F
-    F --> C["Optimize eight decision thresholds on validation"]
-    F --> E["Score fixed predictions on held-out test"]
-    C --> E
-    E --> O["Save adapter, tokenizer, lexical model, thresholds and metrics"]
-```
+![Training architecture. Fit DistilBERT with LoRA and a second pass that upweights hard examples, and fit TF-IDF with one-vs-rest logistic regression. Blend the models' probabilities, select eight thresholds on validation data, evaluate on held-out test data, and save the deployment bundle.](assets/training_architecture.png)
 
 ### Inference
 
-```mermaid
-flowchart LR
-    A["Pasted text, upload or example"] --> B["Segment text and retain character offsets"]
-    B --> C["DistilBERT + trained PEFT adapter"]
-    B --> D["TF-IDF + fitted logistic heads"]
-    C --> E["35% transformer + 65% lexical"]
-    D --> E
-    E --> F["Apply one threshold per label"]
-    F --> G["Verify quote against exact source slice"]
-    G --> H["Streamlit findings and inline highlights"]
-```
+![Inference architecture. Segment the contract into clauses and preserve character offsets. Blend scores from the trained PEFT model at 35% and the lexical model at 65%, apply the saved label thresholds, and verify each quotation before displaying findings and source highlights in Streamlit.](assets/inference_architecture.png)
 
 | Layer | Technologies |
 | --- | --- |
@@ -58,7 +31,7 @@ flowchart LR
 | Lexical classification and evaluation | scikit-learn, NumPy, joblib |
 | Datasets and validation | pandas, PyArrow Parquet, Pandera, Pydantic, PyYAML |
 | Application and verification | Streamlit, pytest, GitHub Actions |
-| Reporting | Matplotlib and Mermaid |
+| Evaluation plots | Matplotlib |
 
 ## Data and label taxonomy
 
@@ -164,7 +137,7 @@ The [historical benchmark](docs/legacy-clip-readme.md) describes the earlier imp
 │   ├── lexical.joblib             Fitted vectorizer and logistic heads
 │   ├── metadata.json              Fusion settings and class thresholds
 │   └── metrics.json               Held-out results and training logs
-├── assets/peft_evaluation.png     Evaluation figure
+├── assets/                        Training and inference diagrams and evaluation figure
 ├── configs/trap_taxonomy.yaml     Category descriptions, severity, questions and examples
 ├── data/processed/                Original LexGLUE splits as Parquet
 ├── docs/                         Historical benchmark archive
