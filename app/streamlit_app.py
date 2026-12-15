@@ -10,8 +10,6 @@ sys.path.insert(0, str(ROOT / "src"))
 from clause_trap.auditor import ContractTrapAuditor
 from clause_trap.config import load_taxonomy_config
 
-st.set_page_config(page_title="ClauseTrap AI | Contract Review", layout="wide")
-
 
 @st.cache_resource
 def load_auditor():
@@ -23,6 +21,7 @@ def load_auditor():
 
 
 def main():
+    st.set_page_config(page_title="ClauseTrap AI | Contract Review", layout="wide")
     st.title("ClauseTrap AI")
     st.caption("Identify potentially unfair clauses and inspect the original evidence. Not legal advice.")
     try:
